@@ -1,19 +1,12 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { prisma } from "@/lib/db";
+import { getParserForUrl } from "@/lib/scraper/parser-registry";
+import type { ParserConfig } from "@/lib/scraper/types";
+
+// Re-export for backwards compatibility
+export type { ScrapedGame } from "@/lib/scraper/types";
 
 const MAX_INPUT_CHARS = 30000;
-
-interface ScrapedGame {
-  date: string;
-  startTime: string;
-  endTime: string;
-  homeTeam: string;
-  awayTeam: string;
-  division: string;
-  ageBracket: string;
-  gender: string;
-  gameType: string;
-}
 
 interface ScrapeResult {
   gamesFound: number;
@@ -61,7 +54,7 @@ function stripHtml(html: string): string {
     .trim();
 }
 
-function parseJsonResponse(text: string): ScrapedGame[] {
+function parseJsonResponse(text: string): import("@/lib/scraper/types").ScrapedGame[] {
   let cleaned = text.trim();
   if (cleaned.startsWith("```")) {
     cleaned = cleaned.replace(/^```(?:json)?\s*\n?/, "").replace(/\n?```\s*$/, "");
@@ -131,6 +124,110 @@ async function findOrCreateTeam(
   return team;
 }
 
+/**
+ * Try rule-based parsing for the given URL. Returns games array or null if
+ * no parser matches or the parser fails/returns empty.
+ */
+async function tryRuleBasedParse(
+  url: string,
+  config: ParserConfig
+): Promise<import("@/lib/scraper/types").ScrapedGame[] | null> {
+  const parser = getParserForUrl(url);
+  if (!parser) return null;
+
+  try {
+    const games = await parser.parse(url, config);
+    if (games.length > 0) {
+      console.log(
+        `[scraper] ${parser.name} rule-based parser found ${games.length} games`
+      );
+      return games;
+    }
+    console.log(
+      `[scraper] ${parser.name} rule-based parser returned 0 games, falling back to AI`
+    );
+    return null;
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    console.log(
+      `[scraper] ${parser.name} rule-based parser failed: ${msg}, falling back to AI`
+    );
+    return null;
+  }
+}
+
+/**
+ * AI-based scraping using Claude Haiku. This is the original approach,
+ * now used as a fallback when rule-based parsing fails.
+ */
+async function scrapeWithAI(
+  source: { url: string; name: string; scrapeSelector: string; scrapeConfig: string }
+): Promise<import("@/lib/scraper/types").ScrapedGame[]> {
+  const res = await fetch(source.url, {
+    headers: { "User-Agent": "FieldManager/1.0" },
+    signal: AbortSignal.timeout(15000),
+  });
+
+  if (!res.ok) {
+    throw new Error(`Failed to fetch URL: ${res.status} ${res.statusText}`);
+  }
+
+  const html = await res.text();
+  let text = stripHtml(html);
+
+  if (text.length > MAX_INPUT_CHARS) {
+    text = text.substring(0, MAX_INPUT_CHARS);
+  }
+
+  if (!text.trim()) {
+    throw new Error("No text content found on page");
+  }
+
+  let configHint = "";
+  try {
+    const config = JSON.parse(source.scrapeConfig);
+    const hints: string[] = [];
+    if (config.gender) hints.push(`Gender: ${config.gender}`);
+    if (config.ageBracket) hints.push(`Age bracket: ${config.ageBracket}`);
+    if (config.division) hints.push(`Division: ${config.division}`);
+    if (hints.length > 0) {
+      configHint = `\n\nAdditional context about this league source:\n${hints.join("\n")}`;
+    }
+  } catch {
+    // ignore invalid config
+  }
+
+  let selectorHint = "";
+  if (source.scrapeSelector) {
+    selectorHint = `\n\nFocus especially on content that would be in elements matching: ${source.scrapeSelector}`;
+  }
+
+  const apiKey = process.env.ANTHROPIC_API_KEY;
+  if (!apiKey) {
+    throw new Error("ANTHROPIC_API_KEY not configured");
+  }
+
+  const client = new Anthropic({ apiKey });
+  const message = await client.messages.create({
+    model: "claude-haiku-4-5-20251001",
+    max_tokens: 4096,
+    system: SCRAPE_PROMPT + configHint + selectorHint,
+    messages: [
+      {
+        role: "user",
+        content: `Here is the webpage text from "${source.name}" (${source.url}):\n\n${text}`,
+      },
+    ],
+  });
+
+  const responseText = message.content
+    .filter((block): block is Anthropic.TextBlock => block.type === "text")
+    .map((block) => block.text)
+    .join("");
+
+  return parseJsonResponse(responseText);
+}
+
 export async function scrapeLeagueSource(source: {
   id: string;
   clubId: string;
@@ -153,73 +250,22 @@ export async function scrapeLeagueSource(source: {
   });
 
   try {
-    // 1. Fetch the URL
-    const res = await fetch(source.url, {
-      headers: { "User-Agent": "FieldManager/1.0" },
-      signal: AbortSignal.timeout(15000),
-    });
-
-    if (!res.ok) {
-      throw new Error(`Failed to fetch URL: ${res.status} ${res.statusText}`);
-    }
-
-    const html = await res.text();
-    let text = stripHtml(html);
-
-    // Truncate to keep costs low
-    if (text.length > MAX_INPUT_CHARS) {
-      text = text.substring(0, MAX_INPUT_CHARS);
-    }
-
-    if (!text.trim()) {
-      throw new Error("No text content found on page");
-    }
-
-    // 2. Parse config for extra context
-    let configHint = "";
+    // 1. Parse scrapeConfig
+    let config: ParserConfig = {};
     try {
-      const config = JSON.parse(source.scrapeConfig);
-      const hints: string[] = [];
-      if (config.gender) hints.push(`Gender: ${config.gender}`);
-      if (config.ageBracket) hints.push(`Age bracket: ${config.ageBracket}`);
-      if (config.division) hints.push(`Division: ${config.division}`);
-      if (hints.length > 0) {
-        configHint = `\n\nAdditional context about this league source:\n${hints.join("\n")}`;
-      }
+      config = JSON.parse(source.scrapeConfig) as ParserConfig;
     } catch {
-      // ignore invalid config
+      // invalid or empty config — proceed with defaults
     }
 
-    let selectorHint = "";
-    if (source.scrapeSelector) {
-      selectorHint = `\n\nFocus especially on content that would be in elements matching: ${source.scrapeSelector}`;
+    // 2. Try rule-based parser first
+    let games = await tryRuleBasedParse(source.url, config);
+
+    // 3. Fall back to AI if rule-based returned nothing
+    if (!games) {
+      games = await scrapeWithAI(source);
     }
 
-    // 3. Call Claude Haiku
-    const apiKey = process.env.ANTHROPIC_API_KEY;
-    if (!apiKey) {
-      throw new Error("ANTHROPIC_API_KEY not configured");
-    }
-
-    const client = new Anthropic({ apiKey });
-    const message = await client.messages.create({
-      model: "claude-haiku-4-5-20251001",
-      max_tokens: 4096,
-      system: SCRAPE_PROMPT + configHint + selectorHint,
-      messages: [
-        {
-          role: "user",
-          content: `Here is the webpage text from "${source.name}" (${source.url}):\n\n${text}`,
-        },
-      ],
-    });
-
-    const responseText = message.content
-      .filter((block): block is Anthropic.TextBlock => block.type === "text")
-      .map((block) => block.text)
-      .join("");
-
-    const games = parseJsonResponse(responseText);
     gamesFound = games.length;
 
     // 4. Upsert each game
