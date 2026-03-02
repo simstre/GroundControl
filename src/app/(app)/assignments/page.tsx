@@ -9,10 +9,18 @@ export const dynamic = "force-dynamic";
 
 export default async function AssignmentsPage() {
   const { clubId } = await requireClub();
+  const club = await prisma.club.findUniqueOrThrow({ where: { id: clubId }, select: { name: true } });
 
   const [unassignedGames, fields, allotments] = await Promise.all([
     prisma.game.findMany({
-      where: { clubId, assignment: { is: null } },
+      where: {
+        clubId,
+        assignment: { is: null },
+        OR: [
+          { leagueSourceId: null },
+          { homeTeam: { name: { startsWith: club.name } } },
+        ],
+      },
       include: { homeTeam: true, awayTeam: true },
       orderBy: [{ date: "asc" }, { startTime: "asc" }],
     }),

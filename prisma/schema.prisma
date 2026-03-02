@@ -118,9 +118,10 @@ model Field {
   lighted   Boolean  @default(false)
   amenities String   @default("[]") // JSON string array
   imageUrl  String   @default("")
-  notes     String   @default("")
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  notes      String   @default("")
+  isTestData Boolean  @default(false)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
 
   club       Club             @relation(fields: [clubId], references: [id], onDelete: Cascade)
   allotments FieldAllotment[]
@@ -136,6 +137,7 @@ model FieldAllotment {
   startTime   String // HH:mm
   endTime     String // HH:mm
   durationMin Int      @default(0)
+  isTestData  Boolean  @default(false)
   source      String   @default("")
   importBatch String   @default("")
   createdAt   DateTime @default(now())
@@ -160,6 +162,7 @@ model Team {
   clubName   String   @default("")
   coachName  String   @default("")
   leagueType String   @default("")
+  isTestData Boolean  @default(false)
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
 
@@ -190,6 +193,7 @@ model Game {
   source            String   @default("")
   importBatch       String   @default("")
   externalId        String   @default("") // dedup key from scraped data
+  isTestData        Boolean  @default(false)
   createdAt         DateTime @default(now())
   updatedAt         DateTime @updatedAt
 

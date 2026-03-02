@@ -6,10 +6,20 @@ import { PERMISSIONS } from "@/lib/permissions";
 import { revalidatePath } from "next/cache";
 import { runAutoAssign, type AutoAssignConfig, type AutoAssignResult } from "@/lib/auto-assign";
 
+function homeGameFilter(clubName: string) {
+  return {
+    OR: [
+      { leagueSourceId: null },
+      { homeTeam: { name: { startsWith: clubName } } },
+    ],
+  };
+}
+
 export async function previewAutoAssignment(
   config: AutoAssignConfig
 ): Promise<AutoAssignResult> {
   const ctx = await requirePermission(PERMISSIONS.ASSIGNMENTS_MANAGE);
+  const club = await prisma.club.findUniqueOrThrow({ where: { id: ctx.clubId }, select: { name: true } });
 
   const [games, allotments] = await Promise.all([
     prisma.game.findMany({
@@ -17,6 +27,7 @@ export async function previewAutoAssignment(
         clubId: ctx.clubId,
         assignment: { is: null },
         date: { gte: config.dateRange.from, lte: config.dateRange.to },
+        ...homeGameFilter(club.name),
       },
       select: {
         id: true,
@@ -72,6 +83,7 @@ export async function applyAutoAssignment(
   config: AutoAssignConfig
 ): Promise<{ assignedCount: number; unassignedCount: number }> {
   const ctx = await requirePermission(PERMISSIONS.ASSIGNMENTS_MANAGE);
+  const club = await prisma.club.findUniqueOrThrow({ where: { id: ctx.clubId }, select: { name: true } });
 
   const [games, allotments] = await Promise.all([
     prisma.game.findMany({
@@ -79,6 +91,7 @@ export async function applyAutoAssignment(
         clubId: ctx.clubId,
         assignment: { is: null },
         date: { gte: config.dateRange.from, lte: config.dateRange.to },
+        ...homeGameFilter(club.name),
       },
       select: {
         id: true,

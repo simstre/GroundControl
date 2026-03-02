@@ -10,9 +10,16 @@ export const dynamic = "force-dynamic";
 
 export default async function GamesPage() {
   const { clubId } = await requireClub();
+  const club = await prisma.club.findUniqueOrThrow({ where: { id: clubId }, select: { name: true } });
 
   const games = await prisma.game.findMany({
-    where: { clubId },
+    where: {
+      clubId,
+      OR: [
+        { leagueSourceId: null },
+        { homeTeam: { name: { startsWith: club.name } } },
+      ],
+    },
     include: {
       homeTeam: true,
       awayTeam: true,
