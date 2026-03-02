@@ -1,0 +1,314 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+model User {
+  id             String           @id @default(cuid())
+  name           String
+  email          String           @unique
+  emailVerified  DateTime?
+  image          String?
+  hashedPassword String?
+  activeClubId   String?
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+  accounts       Account[]
+  memberships    ClubMembership[]
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String?
+  access_token      String?
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String?
+  user              User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+}
+
+model Club {
+  id          String           @id @default(cuid())
+  name        String
+  slug        String           @unique
+  logoUrl     String           @default("")
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+  roles       ClubRole[]
+  memberships ClubMembership[]
+  invites     ClubInvite[]
+  fields      Field[]
+  teams       Team[]
+  games       Game[]
+  allotments  FieldAllotment[]
+  importLogs  ImportLog[]
+  autoAssignRuns AutoAssignRun[]
+  payments       Payment[]
+  leagueSources  LeagueSource[]
+}
+
+model ClubRole {
+  id          String           @id @default(cuid())
+  clubId      String
+  name        String
+  permissions String           @default("[]") // JSON string array
+  isDefault   Boolean          @default(false)
+  createdAt   DateTime         @default(now())
+  club        Club             @relation(fields: [clubId], references: [id], onDelete: Cascade)
+  memberships ClubMembership[]
+  invites     ClubInvite[]
+
+  @@index([clubId])
+}
+
+model ClubMembership {
+  id         String   @id @default(cuid())
+  clubId     String
+  userId     String
+  clubRoleId String
+  status     String   @default("active") // active, suspended
+  createdAt  DateTime @default(now())
+  club       Club     @relation(fields: [clubId], references: [id], onDelete: Cascade)
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  clubRole   ClubRole @relation(fields: [clubRoleId], references: [id])
+
+  @@unique([clubId, userId])
+  @@index([clubId])
+  @@index([userId])
+}
+
+model ClubInvite {
+  id         String    @id @default(cuid())
+  clubId     String
+  email      String
+  name       String    @default("")
+  clubRoleId String
+  token      String    @unique
+  expiresAt  DateTime
+  acceptedAt DateTime?
+  createdAt  DateTime  @default(now())
+  club       Club      @relation(fields: [clubId], references: [id], onDelete: Cascade)
+  clubRole   ClubRole  @relation(fields: [clubRoleId], references: [id])
+
+  @@index([clubId])
+  @@index([token])
+}
+
+model Field {
+  id        String   @id @default(cuid())
+  clubId    String
+  name      String
+  location  String   @default("")
+  city      String   @default("")
+  fieldType String   @default("grass") // soccer_turf, grass, gravel, school_gym
+  fieldSize String   @default("full") // full, three_quarter, half
+  floorType String   @default("")
+  covered   Boolean  @default(false)
+  lighted   Boolean  @default(false)
+  amenities String   @default("[]") // JSON string array
+  imageUrl  String   @default("")
+  notes     String   @default("")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  club       Club             @relation(fields: [clubId], references: [id], onDelete: Cascade)
+  allotments FieldAllotment[]
+
+  @@index([clubId])
+}
+
+model FieldAllotment {
+  id          String   @id @default(cuid())
+  clubId      String
+  fieldId     String
+  date        String // YYYY-MM-DD
+  startTime   String // HH:mm
+  endTime     String // HH:mm
+  durationMin Int      @default(0)
+  source      String   @default("")
+  importBatch String   @default("")
+  createdAt   DateTime @default(now())
+
+  club        Club             @relation(fields: [clubId], references: [id], onDelete: Cascade)
+  field       Field            @relation(fields: [fieldId], references: [id], onDelete: Cascade)
+  assignments GameAssignment[]
+
+  @@index([clubId])
+  @@index([fieldId])
+  @@index([date])
+  @@index([importBatch])
+}
+
+model Team {
+  id         String   @id @default(cuid())
+  clubId     String
+  name       String
+  division   String   @default("")
+  ageBracket String   @default("")
+  gender     String   @default("")
+  clubName   String   @default("")
+  coachName  String   @default("")
+  leagueType String   @default("")
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  club      Club   @relation(fields: [clubId], references: [id], onDelete: Cascade)
+  homeGames Game[] @relation("HomeTeam")
+  awayGames Game[] @relation("AwayTeam")
+
+  @@index([clubId])
+}
+
+model Game {
+  id                String   @id @default(cuid())
+  clubId            String
+  title             String   @default("")
+  homeTeamId        String?
+  awayTeamId        String?
+  date              String // YYYY-MM-DD
+  startTime         String // HH:mm
+  endTime           String // HH:mm
+  durationMin       Int      @default(0)
+  gameType          String   @default("match") // match, practice, event, tournament
+  requiredFieldType String   @default("")
+  requiredFieldSize String   @default("")
+  requiresCovered   Boolean  @default(false)
+  requiresLighted   Boolean  @default(false)
+  priority          Int      @default(0) // higher = assigned first
+  leagueSourceId    String?
+  source            String   @default("")
+  importBatch       String   @default("")
+  externalId        String   @default("") // dedup key from scraped data
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  club       Club            @relation(fields: [clubId], references: [id], onDelete: Cascade)
+  homeTeam   Team?           @relation("HomeTeam", fields: [homeTeamId], references: [id])
+  awayTeam   Team?           @relation("AwayTeam", fields: [awayTeamId], references: [id])
+  assignment GameAssignment?
+
+  @@index([clubId])
+  @@index([date])
+  @@index([homeTeamId])
+  @@index([awayTeamId])
+  @@index([importBatch])
+  @@index([externalId])
+}
+
+model GameAssignment {
+  id            String   @id @default(cuid())
+  gameId        String   @unique
+  allotmentId   String
+  isPartial     Boolean  @default(false)
+  status        String   @default("draft") // draft, confirmed, cancelled
+  zonePreset    String   @default("full")
+  assignedZones String   @default("[]") // JSON array of zone labels
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  game      Game           @relation(fields: [gameId], references: [id], onDelete: Cascade)
+  allotment FieldAllotment @relation(fields: [allotmentId], references: [id], onDelete: Cascade)
+
+  @@index([allotmentId])
+}
+
+model ImportLog {
+  id          String   @id @default(cuid())
+  clubId      String
+  fileName    String
+  fileType    String // csv, xlsx, pdf
+  importType  String // field_allotment, game_schedule
+  recordCount Int      @default(0)
+  errorCount  Int      @default(0)
+  errors      String   @default("[]") // JSON string array
+  importBatch String
+  createdAt   DateTime @default(now())
+
+  club Club @relation(fields: [clubId], references: [id], onDelete: Cascade)
+
+  @@index([clubId])
+}
+
+model AutoAssignRun {
+  id            String   @id @default(cuid())
+  clubId        String
+  config        String   @default("{}") // JSON
+  resultSummary String   @default("{}") // JSON
+  gameCount     Int      @default(0)
+  assignedCount Int      @default(0)
+  createdAt     DateTime @default(now())
+
+  club Club @relation(fields: [clubId], references: [id], onDelete: Cascade)
+
+  @@index([clubId])
+}
+
+model Payment {
+  id                   String   @id @default(cuid())
+  clubId               String
+  stripeCustomerId     String   @default("")
+  stripeSubscriptionId String   @default("")
+  status               String   @default("inactive") // active, inactive, past_due, cancelled
+  plan                 String   @default("")
+  amount               Int      @default(0)
+  currency             String   @default("usd")
+  currentPeriodEnd     DateTime?
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  club Club @relation(fields: [clubId], references: [id], onDelete: Cascade)
+
+  @@index([clubId])
+  @@index([stripeCustomerId])
+}
+
+model LeagueSource {
+  id              String   @id @default(cuid())
+  clubId          String
+  name            String
+  shortCode       String   @default("")
+  url             String
+  scrapeSelector  String   @default("") // CSS selector hint for AI
+  scrapeConfig    String   @default("{}") // JSON: { gender, ageBracket, division, etc. }
+  active          Boolean  @default(true)
+  cadenceMinutes  Int      @default(5)
+  lastScrapedAt   DateTime?
+  lastGameCount   Int      @default(0)
+  lastError       String   @default("")
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  club      Club              @relation(fields: [clubId], references: [id], onDelete: Cascade)
+  scrapeLogs LeagueScrapeLog[]
+
+  @@index([clubId])
+  @@index([active])
+}
+
+model LeagueScrapeLog {
+  id             String   @id @default(cuid())
+  leagueSourceId String
+  status         String   @default("pending") // pending, running, success, error
+  gamesFound     Int      @default(0)
+  gamesCreated   Int      @default(0)
+  gamesUpdated   Int      @default(0)
+  error          String   @default("")
+  durationMs     Int      @default(0)
+  createdAt      DateTime @default(now())
+
+  leagueSource LeagueSource @relation(fields: [leagueSourceId], references: [id], onDelete: Cascade)
+
+  @@index([leagueSourceId])
+  @@index([createdAt])
+}

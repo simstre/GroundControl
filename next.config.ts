@@ -1,7 +1,9 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
+  serverExternalPackages: ["better-sqlite3"],
+  reactStrictMode: true,
+  devIndicators: false,
 };
 
 export default nextConfig;
