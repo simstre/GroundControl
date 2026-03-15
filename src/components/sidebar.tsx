@@ -9,13 +9,12 @@ import {
   Calendar,
   ClipboardList,
   Settings,
-  LogOut,
   User,
 } from "lucide-react";
 import { FieldLogo } from "@/components/field-logo";
-import { signOut } from "next-auth/react";
 import { Button } from "@/components/ui/button";
 import { PERMISSIONS } from "@/lib/permissions";
+import { SignOutButton } from "@/components/sign-out-button";
 
 const navItems = [
   { href: "/dashboard", label: "Dashboard", icon: CalendarDays },
@@ -90,14 +89,10 @@ export function Sidebar({
           <User className="h-4 w-4" />
           Profile
         </Link>
-        <Button
+        <SignOutButton
           variant="ghost"
           className="w-full justify-start gap-3 text-muted-foreground"
-          onClick={() => signOut({ callbackUrl: "/login" })}
-        >
-          <LogOut className="h-4 w-4" />
-          Sign Out
-        </Button>
+        />
       </div>
     </div>
   );

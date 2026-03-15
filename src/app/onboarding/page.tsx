@@ -13,11 +13,11 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { Building2, LogOut, UserPlus } from "lucide-react";
-import { signOut } from "next-auth/react";
+import { Building2, UserPlus } from "lucide-react";
 import { FieldLogo } from "@/components/field-logo";
 import { createClub } from "@/lib/actions/club-actions";
 import { acceptInvite } from "@/lib/actions/invite-actions";
+import { SignOutButton } from "@/components/sign-out-button";
 
 export default function OnboardingPage() {
   const [mode, setMode] = useState<"choose" | "create" | "join">("choose");
@@ -71,15 +71,11 @@ export default function OnboardingPage() {
               Get started by creating a new club or joining an existing one.
             </p>
           </div>
-          <Button
+          <SignOutButton
             variant="ghost"
             size="sm"
             className="absolute top-4 right-4 text-muted-foreground"
-            onClick={() => signOut({ callbackUrl: "/login" })}
-          >
-            <LogOut className="mr-2 h-4 w-4" />
-            Sign Out
-          </Button>
+          />
           <div className="grid gap-4 sm:grid-cols-2">
             <Card
               className="cursor-pointer transition-shadow hover:shadow-md"
