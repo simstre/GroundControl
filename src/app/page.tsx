@@ -582,7 +582,12 @@ export default function LandingPage() {
             <FieldLogo className="h-5 w-5" />
             <span className="text-sm font-semibold">GroundControl</span>
           </div>
-          <p className="text-sm text-muted-foreground">&copy; {new Date().getFullYear()} GroundControl. All rights reserved.</p>
+          <div className="flex items-center gap-4 text-sm text-muted-foreground">
+            <Link href="/privacy" className="hover:text-foreground">
+              Privacy &amp; Contact
+            </Link>
+            <p>&copy; {new Date().getFullYear()} GroundControl. All rights reserved.</p>
+          </div>
         </div>
       </footer>
     </div>

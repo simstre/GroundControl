@@ -15,8 +15,9 @@ export default auth((req) => {
   const isInvitePage = pathname.startsWith("/invite/");
   const isDemo = pathname.startsWith("/demo/");
   const isCron = pathname.startsWith("/api/cron");
+  const isPrivacy = pathname === "/privacy";
 
-  if (isAuthApi || isWebhook || isDemo || isCron) return NextResponse.next();
+  if (isAuthApi || isWebhook || isDemo || isCron || isPrivacy) return NextResponse.next();
 
   // Landing page: public for visitors, redirect logged-in users to app
   if (isLanding || isAuthPage) {
