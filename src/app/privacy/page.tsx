@@ -121,7 +121,9 @@ export default function PrivacyPage() {
           <p className="text-sm text-muted-foreground">
             Questions about this policy, your data, or GroundControl in general:{" "}
             <a
-              href="mailto:github.com/simstre"
+              href="https://github.com/simstre"
+              target="_blank"
+              rel="noopener noreferrer"
               className="font-medium text-primary underline underline-offset-4"
             >
               github.com/simstre
